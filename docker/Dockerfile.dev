@@ -1,0 +1,106 @@
+# Development Dockerfile for bpftime-go
+# Uses pre-built bpftime libraries from dist/ directory
+# Supports eBPF compilation, bpf2go code generation, and CGO compilation
+
+FROM golang:1.24-bookworm
+
+ARG BPFTOOL_VERSION=v7.3.0
+
+# Install system packages
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    # Build essentials
+    build-essential \
+    gcc \
+    g++ \
+    # LLVM/Clang 15+ for eBPF (bpftime requires >= 15)
+    clang-15 \
+    llvm-15 \
+    llvm-15-dev \
+    lld-15 \
+    libclang-15-dev \
+    # Build tools
+    cmake \
+    ninja-build \
+    pkg-config \
+    # bpftime dependencies (for linking)
+    libboost-all-dev \
+    # eBPF dependencies
+    libbpf-dev \
+    libelf-dev \
+    zlib1g-dev \
+    libncurses-dev \
+    # Utilities
+    git \
+    curl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    # Create symlinks for LLVM 15 tools
+    && ln -sf /usr/bin/clang-15 /usr/bin/clang \
+    && ln -sf /usr/bin/clang++-15 /usr/bin/clang++ \
+    && ln -sf /usr/bin/llvm-config-15 /usr/bin/llvm-config \
+    && ln -sf /usr/bin/lld-15 /usr/bin/lld \
+    && ln -sf /usr/bin/ld.lld-15 /usr/bin/ld.lld \
+    && ln -sf /usr/bin/llvm-strip-15 /usr/bin/llvm-strip \
+    && ln -sf /usr/bin/llvm-objcopy-15 /usr/bin/llvm-objcopy \
+    && ln -sf /usr/bin/llvm-ar-15 /usr/bin/llvm-ar \
+    && ln -sf /usr/bin/llvm-nm-15 /usr/bin/llvm-nm \
+    && ln -sf /usr/bin/llvm-objdump-15 /usr/bin/llvm-objdump \
+    && ln -sf /usr/bin/opt-15 /usr/bin/opt \
+    && ln -sf /usr/bin/llc-15 /usr/bin/llc
+
+# Build bpftool from source
+RUN git clone --depth 1 --recurse-submodules --branch ${BPFTOOL_VERSION} https://github.com/libbpf/bpftool.git /tmp/bpftool && \
+    cd /tmp/bpftool/src && \
+    make -j$(nproc) && \
+    make install && \
+    rm -rf /tmp/bpftool
+
+# Install Go tools
+RUN go install github.com/cilium/ebpf/cmd/bpf2go@latest && \
+    go install golang.org/x/tools/cmd/goimports@latest && \
+    curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b $(go env GOPATH)/bin v1.55.2
+
+# Install Node.js and Claude Code CLI
+RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+    apt-get install -y nodejs && \
+    npm install -g @anthropic-ai/claude-code && \
+    rm -rf /var/lib/apt/lists/*
+
+# Create entrypoint script that sets CGO flags based on runtime architecture
+RUN cat > /usr/local/bin/docker-entrypoint.sh << 'EOF'
+#!/bin/bash
+# Detect architecture and set CGO flags for bpftime
+ARCH=$(uname -m)
+case "$ARCH" in
+    x86_64|amd64)
+        PLATFORM="linux-amd64"
+        ;;
+    aarch64|arm64)
+        PLATFORM="linux-arm64"
+        ;;
+    *)
+        echo "Warning: Unknown architecture $ARCH, defaulting to linux-amd64"
+        PLATFORM="linux-amd64"
+        ;;
+esac
+
+# Set CGO flags and PATH if dist directory exists
+if [ -d "/dist/${PLATFORM}/lib" ]; then
+    export CGO_CFLAGS="${CGO_CFLAGS:--I/dist/${PLATFORM}/include}"
+    export CGO_LDFLAGS="${CGO_LDFLAGS:--L/dist/${PLATFORM}/lib -lbpftime -lstdc++ -lm}"
+    export LD_LIBRARY_PATH="/dist/${PLATFORM}/lib:${LD_LIBRARY_PATH}"
+    export PATH="/dist/${PLATFORM}/bin:${PATH}"
+fi
+
+exec "$@"
+EOF
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+# Set base environment
+ENV CGO_ENABLED=1
+
+# Set working directory
+WORKDIR /workspace
+
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+CMD ["bash"]

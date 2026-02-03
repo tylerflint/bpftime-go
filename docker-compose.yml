@@ -1,0 +1,30 @@
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.dev
+      args:
+        BPFTOOL_VERSION: v7.3.0
+    image: bpftime-go-dev
+    container_name: bpftime-go-dev
+    volumes:
+      # Mount project to /workspace
+      - .:/workspace
+      # Pre-built bpftime binaries
+      - ./dist:/dist:ro
+      # Named volumes for caches
+      - go-mod-cache:/go/pkg/mod
+      - go-build-cache:/root/.cache/go-build
+    working_dir: /workspace
+    # Set CGO paths at runtime based on architecture
+    environment:
+      - CGO_ENABLED=1
+    # Interactive mode
+    stdin_open: true
+    tty: true
+    # Uncomment for kernel eBPF testing (requires privileged mode)
+    # privileged: true
+
+volumes:
+  go-mod-cache:
+  go-build-cache:
