@@ -2,7 +2,11 @@
 // that can be backed by either the kernel or userspace runtimes.
 package bpftime
 
-import "github.com/cilium/ebpf"
+import (
+	"time"
+
+	"github.com/cilium/ebpf"
+)
 
 // Map represents a BPF map that can store key-value pairs.
 type Map interface {
@@ -60,6 +64,25 @@ type Link interface {
 	Info() (*LinkInfo, error)
 }
 
+// RingBufReader reads records from a BPF ring buffer map.
+type RingBufReader interface {
+	// Read returns the next record, blocking until data is available.
+	Read() (Record, error)
+
+	// ReadInto reads into an existing Record, reusing buffers.
+	ReadInto(rec *Record) error
+
+	// SetDeadline sets a deadline for blocking reads.
+	// Zero time removes the deadline.
+	SetDeadline(t time.Time)
+
+	// Close releases resources and unblocks pending reads.
+	Close() error
+
+	// BufferSize returns the ring buffer size in bytes.
+	BufferSize() int
+}
+
 // Collection holds a set of related BPF maps and programs.
 type Collection struct {
 	// Maps contains all maps in the collection, keyed by name.
@@ -107,6 +130,9 @@ type Backend interface {
 	// group is the tracepoint group (e.g., "syscalls").
 	// name is the tracepoint name (e.g., "sys_enter_openat").
 	AttachTracepoint(group string, name string, prog Program) (Link, error)
+
+	// NewRingBufReader creates a reader for a ring buffer map.
+	NewRingBufReader(rb Map) (RingBufReader, error)
 
 	// Close releases all resources associated with the backend.
 	Close() error

@@ -121,3 +121,11 @@ func (it *MapIterator) Next(keyOut, valueOut interface{}) bool {
 func (it *MapIterator) Err() error {
 	return it.err
 }
+
+// Record holds data read from a ring buffer.
+type Record struct {
+	// RawSample contains the raw event data.
+	RawSample []byte
+	// Remaining is the number of bytes remaining in the buffer after this record.
+	Remaining int
+}
