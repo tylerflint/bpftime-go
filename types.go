@@ -75,6 +75,11 @@ type MapIterator struct {
 	err  error
 }
 
+// NewMapIterator creates a new iterator for the given map.
+func NewMapIterator(m Map) *MapIterator {
+	return &MapIterator{m: m}
+}
+
 // Next advances the iterator to the next entry.
 // Returns true if there is a next entry, false otherwise.
 func (it *MapIterator) Next(keyOut, valueOut interface{}) bool {
