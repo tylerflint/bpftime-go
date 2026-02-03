@@ -1,0 +1,78 @@
+# Release build Dockerfile for bpftime (glibc)
+# Builds static library, shared libraries, and binaries
+
+FROM golang:1.24-bookworm
+
+ARG BPFTIME_VERSION=v0.2.0
+ARG TARGETARCH
+
+# Install build dependencies only (no dev tools)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    gcc \
+    g++ \
+    clang-15 \
+    llvm-15 \
+    llvm-15-dev \
+    lld-15 \
+    libclang-15-dev \
+    cmake \
+    ninja-build \
+    pkg-config \
+    libboost-all-dev \
+    libbpf-dev \
+    libelf-dev \
+    zlib1g-dev \
+    libzstd-dev \
+    git \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -sf /usr/bin/clang-15 /usr/bin/clang \
+    && ln -sf /usr/bin/clang++-15 /usr/bin/clang++ \
+    && ln -sf /usr/bin/llvm-config-15 /usr/bin/llvm-config \
+    && ln -sf /usr/bin/lld-15 /usr/bin/lld \
+    && ln -sf /usr/bin/ld.lld-15 /usr/bin/ld.lld \
+    && ln -sf /usr/bin/llvm-strip-15 /usr/bin/llvm-strip \
+    && ln -sf /usr/bin/llvm-objcopy-15 /usr/bin/llvm-objcopy \
+    && ln -sf /usr/bin/llvm-ar-15 /usr/bin/llvm-ar \
+    && ln -sf /usr/bin/llvm-nm-15 /usr/bin/llvm-nm \
+    && ln -sf /usr/bin/llvm-objdump-15 /usr/bin/llvm-objdump \
+    && ln -sf /usr/bin/opt-15 /usr/bin/opt \
+    && ln -sf /usr/bin/llc-15 /usr/bin/llc
+
+# Clone and build bpftime at specific release tag
+RUN git clone --depth 1 --branch ${BPFTIME_VERSION} --recurse-submodules \
+        https://github.com/eunomia-bpf/bpftime.git /tmp/bpftime && \
+    cd /tmp/bpftime && \
+    # Build with both static and shared libraries
+    cmake -B build \
+        -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DBPFTIME_BUILD_STATIC_LIB=ON \
+        -DLLVM_DIR=/usr/lib/llvm-15/cmake && \
+    cmake --build build -j$(nproc) && \
+    cmake --install build && \
+    # Prepare output directory
+    mkdir -p /out/lib /out/include /out/bin && \
+    # Copy static library
+    cp /root/.bpftime/libbpftime.a /out/lib/ 2>/dev/null || true && \
+    # Copy shared libraries
+    cp /root/.bpftime/*.so /out/lib/ 2>/dev/null || true && \
+    cp /tmp/bpftime/build/*.so /out/lib/ 2>/dev/null || true && \
+    cp /tmp/bpftime/build/**/*.so /out/lib/ 2>/dev/null || true && \
+    # Copy binaries
+    cp /root/.bpftime/bpftime-agent /out/bin/ 2>/dev/null || true && \
+    cp /root/.bpftime/bpftime-syscall-server /out/bin/ 2>/dev/null || true && \
+    cp /root/.bpftime/bpftime_text_segment_transformer /out/bin/ 2>/dev/null || true && \
+    # Copy any other binaries from build dir
+    find /tmp/bpftime/build -maxdepth 3 -type f -executable -name "bpftime*" -exec cp {} /out/bin/ \; 2>/dev/null || true && \
+    # Copy headers
+    cp -r /tmp/bpftime/runtime/include/* /out/include/ 2>/dev/null || true && \
+    cp -r /tmp/bpftime/runtime/src/bpf_map/userspace/*.hpp /out/include/ 2>/dev/null || true && \
+    # List what we collected
+    echo "=== Collected artifacts ===" && \
+    ls -la /out/lib/ /out/bin/ /out/include/ && \
+    rm -rf /tmp/bpftime
+
+# Output directory for extraction
+WORKDIR /out
