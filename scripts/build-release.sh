@@ -11,15 +11,15 @@ BPFTIME_VERSION="${BPFTIME_VERSION:-v0.2.0}"
 DIST_DIR="${PROJECT_ROOT}/dist"
 
 # Platform configurations
+# Note: musl/Alpine support pending upstream bpftime changes (glibc-specific types)
 PLATFORMS_GLIBC="linux/amd64 linux/arm64"
-PLATFORMS_MUSL="linux/amd64 linux/arm64"
 
 usage() {
     echo "Usage: $0 [--current|--all]"
     echo ""
     echo "Options:"
     echo "  --current    Build only for the current platform (default)"
-    echo "  --all        Build for all Linux platforms (amd64, arm64, glibc, musl)"
+    echo "  --all        Build for all Linux platforms (amd64, arm64)"
     echo ""
     echo "Environment variables:"
     echo "  BPFTIME_VERSION    bpftime release tag (default: v0.2.0)"
@@ -27,8 +27,6 @@ usage() {
     echo "Output:"
     echo "  dist/linux-amd64/       glibc amd64"
     echo "  dist/linux-arm64/       glibc arm64"
-    echo "  dist/linux-amd64-musl/  musl amd64"
-    echo "  dist/linux-arm64-musl/  musl arm64"
     exit 1
 }
 
@@ -53,20 +51,13 @@ detect_platform() {
 # Build for a specific platform
 build_platform() {
     local platform="$1"  # e.g., linux/amd64
-    local libc="$2"      # glibc or musl
-    local dockerfile
+    local libc="$2"      # glibc (musl support pending upstream bpftime changes)
+    local dockerfile="docker/Dockerfile.release"
     local output_dir
     local arch
 
     arch="${platform#linux/}"
-
-    if [ "$libc" = "musl" ]; then
-        dockerfile="docker/Dockerfile.release-musl"
-        output_dir="${DIST_DIR}/linux-${arch}-musl"
-    else
-        dockerfile="docker/Dockerfile.release"
-        output_dir="${DIST_DIR}/linux-${arch}"
-    fi
+    output_dir="${DIST_DIR}/linux-${arch}"
 
     echo "==> Building bpftime ${BPFTIME_VERSION} for ${platform} (${libc})"
     echo "    Output: ${output_dir}"
@@ -136,11 +127,6 @@ build_all() {
     # Build glibc variants
     for platform in $PLATFORMS_GLIBC; do
         build_platform "$platform" "glibc"
-    done
-
-    # Build musl variants
-    for platform in $PLATFORMS_MUSL; do
-        build_platform "$platform" "musl"
     done
 
     echo "==> All platforms built successfully"

@@ -9,8 +9,8 @@
 # Supported platforms:
 #   - linux-amd64       (glibc - Debian, Ubuntu, etc.)
 #   - linux-arm64       (glibc)
-#   - linux-amd64-musl  (musl - Alpine)
-#   - linux-arm64-musl  (musl - Alpine)
+#
+# Note: musl/Alpine support pending upstream bpftime changes (glibc-specific types)
 
 set -e
 
@@ -19,7 +19,7 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 
 echo "Updating bpftime dependencies..."
 
-for PLATFORM in linux-amd64 linux-arm64 linux-amd64-musl linux-arm64-musl; do
+for PLATFORM in linux-amd64 linux-arm64; do
     SRC="/workspace/dist/${PLATFORM}"
     DEST="${PROJECT_ROOT}/bpftime/deps/${PLATFORM}"
 
