@@ -1,4 +1,4 @@
-.PHONY: build test deps clean generate dev dev-build dev-down release release-current release-clean
+.PHONY: build test deps clean generate dev dev-build dev-down release release-current release-clean update-deps
 
 # bpftime version for release builds
 BPFTIME_VERSION ?= v0.2.0
@@ -22,10 +22,16 @@ clean:
 # Build current platform only (fast, for dev)
 release-current:
 	BPFTIME_VERSION=$(BPFTIME_VERSION) ./scripts/build-release.sh --current
+	./scripts/update-deps.sh
 
 # Build all Linux platforms (slow, for distribution)
 release:
 	BPFTIME_VERSION=$(BPFTIME_VERSION) ./scripts/build-release.sh --all
+	./scripts/update-deps.sh
+
+# Copy built libraries to bpftime/deps for bundling
+update-deps:
+	./scripts/update-deps.sh
 
 release-clean:
 	rm -rf dist/

@@ -1,51 +1,66 @@
 # Release build Dockerfile for bpftime (musl/Alpine)
 # Builds static library, shared libraries, and binaries
+# Note: Builds LLVM from source due to incomplete static libs in Alpine packages
 
-FROM golang:1.24-alpine
+FROM golang:1.22-alpine3.18
 
 ARG BPFTIME_VERSION=v0.2.0
+ARG LLVM_VERSION=18.1.8
 ARG TARGETARCH
 
 # Install build dependencies
 RUN apk add --no-cache \
     build-base \
-    clang15 \
-    clang15-dev \
-    llvm15 \
-    llvm15-dev \
-    lld \
+    clang \
+    clang-dev \
     cmake \
     ninja \
     pkgconf \
+    python3 \
     boost-dev \
     elfutils-dev \
     zlib-dev \
     zstd-dev \
+    libffi-dev \
     linux-headers \
+    ncurses-dev \
     git \
     ca-certificates \
     findutils \
-    && ln -sf /usr/bin/clang-15 /usr/bin/clang \
-    && ln -sf /usr/bin/clang++-15 /usr/bin/clang++ \
-    && ln -sf /usr/bin/llvm15-config /usr/bin/llvm-config \
-    && ln -sf /usr/bin/llvm15-ar /usr/bin/llvm-ar \
-    && ln -sf /usr/bin/llvm15-nm /usr/bin/llvm-nm \
-    && ln -sf /usr/bin/llvm15-objcopy /usr/bin/llvm-objcopy \
-    && ln -sf /usr/bin/llvm15-objdump /usr/bin/llvm-objdump \
-    && ln -sf /usr/bin/llvm15-strip /usr/bin/llvm-strip \
-    && ln -sf /usr/bin/opt-15 /usr/bin/opt \
-    && ln -sf /usr/bin/llc-15 /usr/bin/llc
+    curl \
+    xz
+
+# Build LLVM from source with static libraries
+RUN curl -L "https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/llvm-${LLVM_VERSION}.src.tar.xz" | tar -xJ && \
+    curl -L "https://github.com/llvm/llvm-project/releases/download/llvmorg-${LLVM_VERSION}/cmake-${LLVM_VERSION}.src.tar.xz" | tar -xJ && \
+    mv cmake-${LLVM_VERSION}.src cmake && \
+    cd llvm-${LLVM_VERSION}.src && \
+    cmake -B build \
+        -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr/local/llvm \
+        -DLLVM_BUILD_LLVM_DYLIB=OFF \
+        -DLLVM_LINK_LLVM_DYLIB=OFF \
+        -DLLVM_ENABLE_RTTI=ON \
+        -DLLVM_ENABLE_EH=ON \
+        -DLLVM_TARGETS_TO_BUILD="X86;AArch64;NVPTX" \
+        -DLLVM_INCLUDE_TESTS=OFF \
+        -DLLVM_INCLUDE_EXAMPLES=OFF \
+        -DLLVM_INCLUDE_BENCHMARKS=OFF \
+        -DLLVM_INCLUDE_DOCS=OFF && \
+    cmake --build build -j$(nproc) && \
+    cmake --install build && \
+    cd / && rm -rf llvm-${LLVM_VERSION}.src cmake
 
 # Clone and build bpftime at specific release tag
 RUN git clone --depth 1 --branch ${BPFTIME_VERSION} --recurse-submodules \
         https://github.com/eunomia-bpf/bpftime.git /tmp/bpftime && \
     cd /tmp/bpftime && \
-    # Build with both static and shared libraries
     cmake -B build \
         -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DBPFTIME_BUILD_STATIC_LIB=ON \
-        -DLLVM_DIR=/usr/lib/llvm15/cmake && \
+        -DLLVM_DIR=/usr/local/llvm/lib/cmake/llvm && \
     cmake --build build -j$(nproc) && \
     cmake --install build && \
     # Prepare output directory
