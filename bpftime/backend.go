@@ -4,6 +4,7 @@ package bpftime
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/cilium/ebpf"
@@ -253,16 +254,31 @@ func (b *BpftimeBackend) AttachKprobe(symbol string, prog bpftimego.Program, opt
 }
 
 // AttachTracepoint attaches a program to a kernel tracepoint.
+// In userspace mode, only syscall tracepoints (syscalls/sys_enter_* and syscalls/sys_exit_*)
+// are supported. Non-syscall tracepoints require kernel eBPF and will return an error.
 func (b *BpftimeBackend) AttachTracepoint(group string, name string, prog bpftimego.Program) (bpftimego.Link, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
+	// Only syscall tracepoints are supported in userspace mode
+	if group != "syscalls" {
+		return nil, fmt.Errorf("tracepoint %s/%s requires kernel eBPF; "+
+			"bpftime only supports syscalls/* tracepoints in userspace mode", group, name)
+	}
+
+	// Validate syscall tracepoint name format
+	if !strings.HasPrefix(name, "sys_enter_") && !strings.HasPrefix(name, "sys_exit_") {
+		return nil, fmt.Errorf("invalid syscall tracepoint name: %s; "+
+			"expected sys_enter_<syscall> or sys_exit_<syscall>", name)
+	}
 
 	bp, ok := prog.(*bpftimeProgram)
 	if !ok {
 		return nil, errors.New("program is not a bpftime program")
 	}
 
-	// Get tracepoint ID
+	// Get tracepoint ID from sysfs - the bpftime agent will recognize this as a
+	// syscall tracepoint and use the text segment transformer for userspace interception
 	tpID, err := getTracepointID(group, name)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get tracepoint ID: %w", err)
