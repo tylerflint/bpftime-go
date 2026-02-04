@@ -1,6 +1,10 @@
 module github.com/tylerflint/bpftime-go
 
-go 1.21
+go 1.24
+
+tool (
+	github.com/cilium/ebpf/cmd/bpf2go
+)
 
 require github.com/cilium/ebpf v0.12.0
 

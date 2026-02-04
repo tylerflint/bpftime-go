@@ -1,0 +1,8 @@
+# Binary
+malloc
+
+# Generated BPF files
+malloc_bpfel*.go
+malloc_bpfel*.o
+malloc_bpfeb*.go
+malloc_bpfeb*.o

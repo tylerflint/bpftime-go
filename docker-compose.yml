@@ -23,7 +23,7 @@ services:
     stdin_open: true
     tty: true
     # Uncomment for kernel eBPF testing (requires privileged mode)
-    # privileged: true
+    privileged: true
 
 volumes:
   go-mod-cache:
