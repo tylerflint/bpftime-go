@@ -33,6 +33,9 @@ Thumbs.db
 # Docker
 .docker/
 
+# Local configuration
+.env
+
 # Temporary files
 *.tmp
 *.log

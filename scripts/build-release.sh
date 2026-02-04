@@ -7,7 +7,14 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-BPFTIME_VERSION="${BPFTIME_VERSION:-v0.2.0}"
+# Source .env if it exists (optional local config)
+if [ -f "${PROJECT_ROOT}/.env" ]; then
+    source "${PROJECT_ROOT}/.env"
+fi
+
+# bpftime source configuration
+BPFTIME_REPO="${BPFTIME_REPO:-https://github.com/eunomia-bpf/bpftime.git}"
+BPFTIME_REF="${BPFTIME_REF:-${BPFTIME_VERSION:-v0.2.0}}"
 DIST_DIR="${PROJECT_ROOT}/dist"
 
 # Platform configurations
@@ -22,7 +29,8 @@ usage() {
     echo "  --all        Build for all Linux platforms (amd64, arm64)"
     echo ""
     echo "Environment variables:"
-    echo "  BPFTIME_VERSION    bpftime release tag (default: v0.2.0)"
+    echo "  BPFTIME_REPO    bpftime git repository URL (default: official repo)"
+    echo "  BPFTIME_REF     bpftime git ref - tag, branch, or commit (default: v0.2.0)"
     echo ""
     echo "Output:"
     echo "  dist/linux-amd64/       glibc amd64"
@@ -59,18 +67,22 @@ build_platform() {
     arch="${platform#linux/}"
     output_dir="${DIST_DIR}/linux-${arch}"
 
-    echo "==> Building bpftime ${BPFTIME_VERSION} for ${platform} (${libc})"
+    echo "==> Building bpftime ${BPFTIME_REF} for ${platform} (${libc})"
+    echo "    Repo: ${BPFTIME_REPO}"
     echo "    Output: ${output_dir}"
 
     # Create output directory
     mkdir -p "${output_dir}"
 
     # Build using docker buildx
-    local image_tag="bpftime-release:${BPFTIME_VERSION}-${arch}-${libc}"
+    # Sanitize ref for use in image tag (replace / with -)
+    local ref_sanitized="${BPFTIME_REF//\//-}"
+    local image_tag="bpftime-release:${ref_sanitized}-${arch}-${libc}"
 
     docker buildx build \
         --platform "${platform}" \
-        --build-arg "BPFTIME_VERSION=${BPFTIME_VERSION}" \
+        --build-arg "BPFTIME_REPO=${BPFTIME_REPO}" \
+        --build-arg "BPFTIME_REF=${BPFTIME_REF}" \
         --file "${PROJECT_ROOT}/${dockerfile}" \
         --tag "${image_tag}" \
         --load \
@@ -105,7 +117,7 @@ build_current() {
     arch=$(detect_platform)
 
     echo "==> Detected platform: linux/${arch}"
-    echo "==> Building bpftime ${BPFTIME_VERSION}"
+    echo "==> Building bpftime ${BPFTIME_REF} from ${BPFTIME_REPO}"
     echo ""
 
     # Build glibc variant for current platform
@@ -114,7 +126,7 @@ build_current() {
 
 # Build all platforms
 build_all() {
-    echo "==> Building bpftime ${BPFTIME_VERSION} for all platforms"
+    echo "==> Building bpftime ${BPFTIME_REF} from ${BPFTIME_REPO} for all platforms"
     echo ""
 
     # Ensure buildx is available with multi-platform support
@@ -157,7 +169,8 @@ done
 # Execute
 echo "=========================================="
 echo "bpftime Release Build"
-echo "Version: ${BPFTIME_VERSION}"
+echo "Repo: ${BPFTIME_REPO}"
+echo "Ref: ${BPFTIME_REF}"
 echo "Mode: ${MODE}"
 echo "=========================================="
 echo ""

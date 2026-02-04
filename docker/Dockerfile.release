@@ -3,7 +3,8 @@
 
 FROM golang:1.24-bookworm
 
-ARG BPFTIME_VERSION=v0.2.0
+ARG BPFTIME_REPO=https://github.com/eunomia-bpf/bpftime.git
+ARG BPFTIME_REF=v0.2.0
 ARG TARGETARCH
 
 # Install build dependencies only (no dev tools)
@@ -41,8 +42,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && ln -sf /usr/bin/llc-15 /usr/bin/llc
 
 # Clone and build bpftime at specific release tag
-RUN git clone --depth 1 --branch ${BPFTIME_VERSION} --recurse-submodules \
-        https://github.com/eunomia-bpf/bpftime.git /tmp/bpftime && \
+RUN git clone --depth 1 --branch ${BPFTIME_REF} --recurse-submodules \
+        ${BPFTIME_REPO} /tmp/bpftime && \
     cd /tmp/bpftime && \
     # Build with both static and shared libraries
     cmake -B build \

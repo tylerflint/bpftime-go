@@ -1,7 +1,11 @@
 .PHONY: build test deps clean generate dev dev-build dev-down release release-current release-clean update-deps
 
-# bpftime version for release builds
-BPFTIME_VERSION ?= v0.2.0
+# Source .env if it exists (optional local config)
+-include .env
+
+# bpftime source configuration
+BPFTIME_REPO ?= https://github.com/eunomia-bpf/bpftime.git
+BPFTIME_REF ?= $(or $(BPFTIME_VERSION),v0.2.0)
 
 build: deps
 	go build ./...
@@ -21,12 +25,12 @@ clean:
 # Release build targets
 # Build current platform only (fast, for dev)
 release-current:
-	BPFTIME_VERSION=$(BPFTIME_VERSION) ./scripts/build-release.sh --current
+	BPFTIME_REPO=$(BPFTIME_REPO) BPFTIME_REF=$(BPFTIME_REF) ./scripts/build-release.sh --current
 	./scripts/update-deps.sh
 
 # Build all Linux platforms (slow, for distribution)
 release:
-	BPFTIME_VERSION=$(BPFTIME_VERSION) ./scripts/build-release.sh --all
+	BPFTIME_REPO=$(BPFTIME_REPO) BPFTIME_REF=$(BPFTIME_REF) ./scripts/build-release.sh --all
 	./scripts/update-deps.sh
 
 # Copy built libraries to bpftime/deps for bundling

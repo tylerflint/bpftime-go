@@ -7,7 +7,14 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-BPFTIME_VERSION="${BPFTIME_VERSION:-master}"
+# Source .env if it exists (optional local config)
+if [ -f "${PROJECT_ROOT}/.env" ]; then
+    source "${PROJECT_ROOT}/.env"
+fi
+
+# bpftime source configuration
+BPFTIME_REPO="${BPFTIME_REPO:-https://github.com/eunomia-bpf/bpftime.git}"
+BPFTIME_REF="${BPFTIME_REF:-${BPFTIME_VERSION:-master}}"
 
 LIB_DIR="${PROJECT_ROOT}/lib"
 INCLUDE_DIR="${PROJECT_ROOT}/include"
@@ -64,7 +71,8 @@ fi
 
 # Build bpftime from source
 echo "==> Pre-built bpftime not found, building from source..."
-echo "==> Using bpftime version: ${BPFTIME_VERSION}"
+echo "==> Using bpftime repo: ${BPFTIME_REPO}"
+echo "==> Using bpftime ref: ${BPFTIME_REF}"
 
 BUILD_DIR="${PROJECT_ROOT}/.build/bpftime"
 
@@ -72,7 +80,7 @@ BUILD_DIR="${PROJECT_ROOT}/.build/bpftime"
 if [ ! -d "${BUILD_DIR}" ]; then
     echo "==> Cloning bpftime..."
     mkdir -p "$(dirname "${BUILD_DIR}")"
-    git clone --depth 1 --branch "${BPFTIME_VERSION}" https://github.com/eunomia-bpf/bpftime.git "${BUILD_DIR}"
+    git clone --depth 1 --branch "${BPFTIME_REF}" "${BPFTIME_REPO}" "${BUILD_DIR}"
     cd "${BUILD_DIR}"
     git submodule update --init --recursive
 else
