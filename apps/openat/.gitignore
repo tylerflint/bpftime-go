@@ -1,0 +1,8 @@
+# Binary
+openat
+
+# Generated BPF files
+openat_bpfel*.go
+openat_bpfel*.o
+openat_bpfeb*.go
+openat_bpfeb*.o
