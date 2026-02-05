@@ -29,6 +29,7 @@ usage() {
     echo "  --all        Build for all Linux platforms (amd64, arm64)"
     echo ""
     echo "Environment variables:"
+    echo "  TARGET_ARCH     Override platform detection (amd64 or arm64)"
     echo "  BPFTIME_REPO    bpftime git repository URL (default: official repo)"
     echo "  BPFTIME_REF     bpftime git ref - tag, branch, or commit (default: v0.2.0)"
     echo ""
@@ -40,6 +41,23 @@ usage() {
 
 # Detect current platform
 detect_platform() {
+    # Allow override via TARGET_ARCH (useful when Docker context differs from local arch)
+    if [ -n "${TARGET_ARCH}" ]; then
+        case "${TARGET_ARCH}" in
+            x86_64|amd64)
+                echo "amd64"
+                ;;
+            aarch64|arm64)
+                echo "arm64"
+                ;;
+            *)
+                echo "Unsupported TARGET_ARCH: ${TARGET_ARCH}" >&2
+                exit 1
+                ;;
+        esac
+        return
+    fi
+
     local arch
     arch=$(uname -m)
     case "$arch" in
