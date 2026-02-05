@@ -8,7 +8,8 @@ else
     $(error Unsupported architecture: $(ARCH))
 endif
 
-# Paths
+# Paths - syscall tracepoints need the transformer, not just the agent
+AGENT_TRANSFORMER := /dist/$(PLATFORM)/lib/libbpftime-agent-transformer.so
 AGENT_LIB := /dist/$(PLATFORM)/lib/libbpftime-agent.so
 
 .PHONY: all generate build clean test-kernel test-bpftime
@@ -19,7 +20,7 @@ generate:
 	go generate .
 
 build: generate
-	go build -o openat .
+	go build -buildvcs=false -o openat .
 
 clean:
 	rm -f openat openat_bpfel*.go openat_bpfel*.o openat_bpfeb*.go openat_bpfeb*.o
@@ -34,6 +35,8 @@ test-kernel: build
 test-bpftime-loader: build
 	USE_BPFTIME=1 ./openat
 
+# Syscall tracepoints require the agent-transformer (not just agent)
 test-bpftime-target:
-	@echo "Running test commands with bpftime agent..."
-	LD_PRELOAD=$(AGENT_LIB) ls -la
+	@echo "Running test commands with bpftime syscall tracing..."
+	LD_PRELOAD=$(AGENT_TRANSFORMER) AGENT_SO=$(AGENT_LIB) ls -la
+	LD_PRELOAD=$(AGENT_TRANSFORMER) AGENT_SO=$(AGENT_LIB) cat /etc/hostname

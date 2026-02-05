@@ -348,7 +348,7 @@ func captureEvents(backend bpftime.Backend, prog bpftime.Program, eventsMap bpft
 	}
 	defer reader.Close()
 
-	fmt.Println("Capturing malloc events for 3 seconds...")
+	fmt.Println("Capturing malloc events for 30 seconds...")
 	fmt.Println("(Run test commands with LD_PRELOAD for bpftime backend)")
 
 	// Setup signal handling
@@ -358,12 +358,12 @@ func captureEvents(backend bpftime.Backend, prog bpftime.Program, eventsMap bpft
 	// Capture events with timeout
 	done := make(chan struct{})
 	go func() {
-		time.Sleep(3 * time.Second)
+		time.Sleep(30 * time.Second)
 		close(done)
 	}()
 
 	eventCount := 0
-	reader.SetDeadline(time.Now().Add(3 * time.Second))
+	reader.SetDeadline(time.Now().Add(30 * time.Second))
 
 	for {
 		select {

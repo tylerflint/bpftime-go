@@ -19,7 +19,7 @@ generate:
 	go generate .
 
 build: generate
-	go build -o malloc .
+	go build -buildvcs=false -o malloc .
 
 clean:
 	rm -f malloc malloc_bpfel*.go malloc_bpfel*.o malloc_bpfeb*.go malloc_bpfeb*.o
