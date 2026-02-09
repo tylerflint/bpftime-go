@@ -15,10 +15,12 @@ services:
       # Named volumes for caches
       - go-mod-cache:/go/pkg/mod
       - go-build-cache:/root/.cache/go-build
+      # SSH agent forwarding (from Lima VM)
+      - ${SSH_AUTH_SOCK}:/tmp/ssh-agent.sock
     working_dir: /workspace
-    # Set CGO paths at runtime based on architecture
     environment:
       - CGO_ENABLED=1
+      - SSH_AUTH_SOCK=/tmp/ssh-agent.sock
     # Interactive mode
     stdin_open: true
     tty: true
