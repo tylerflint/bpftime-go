@@ -1,6 +1,8 @@
 package bpftime
 
-import "github.com/cilium/ebpf"
+import (
+	"github.com/cilium/ebpf"
+)
 
 // MapInfo contains metadata about a BPF map.
 type MapInfo struct {
@@ -39,6 +41,8 @@ const (
 
 // UprobeOptions configures uprobe attachment.
 type UprobeOptions struct {
+	// Address is the absolute address to attach to. If set, symbol resolution is skipped.
+	Address uint64
 	// Offset is the offset from the symbol to attach to.
 	Offset uint64
 	// PID limits the uprobe to a specific process. 0 means all processes.
@@ -55,6 +59,30 @@ type KprobeOptions struct {
 	Cookie uint64
 	// Offset is the offset from the symbol to attach to.
 	Offset uint64
+}
+
+// UnsupportedMode controls how a backend handles operations it cannot support.
+type UnsupportedMode int
+
+const (
+	// UnsupportedError causes unsupported operations to return ErrNotSupported.
+	UnsupportedError UnsupportedMode = iota
+	// UnsupportedIgnore causes unsupported operations to no-op and return NoopLink.
+	UnsupportedIgnore
+)
+
+// TracingOptions configures fentry/fexit tracing attachment.
+type TracingOptions struct {
+	// Cookie is a user-defined value passed to the BPF program.
+	Cookie uint64
+}
+
+// CgroupOptions configures cgroup BPF program attachment.
+type CgroupOptions struct {
+	// Path is the path to the cgroupv2 directory.
+	Path string
+	// Attach is the cgroup attach type.
+	Attach ebpf.AttachType
 }
 
 // ShmMode specifies how shared memory should be handled.

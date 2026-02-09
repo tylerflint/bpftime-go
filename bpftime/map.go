@@ -42,6 +42,11 @@ func (m *bpftimeMap) Lookup(key, valueOut interface{}) error {
 	return unmarshalValue(valueBytes, valueOut)
 }
 
+// Put is a convenience method that calls Update with BPF_ANY flags.
+func (m *bpftimeMap) Put(key, value interface{}) error {
+	return m.Update(key, value, bpftimego.BPF_ANY)
+}
+
 // Update sets or updates a key-value pair in the map.
 func (m *bpftimeMap) Update(key, value interface{}, flags bpftimego.MapUpdateFlags) error {
 	if m.closed {

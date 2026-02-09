@@ -54,6 +54,7 @@ func (b *KernelBackend) AttachUprobe(symbol string, executable string, prog bpft
 	var linkOpts *link.UprobeOptions
 	if opts != nil {
 		linkOpts = &link.UprobeOptions{
+			Address:      opts.Address,
 			Offset:       opts.Offset,
 			PID:          opts.PID,
 			Cookie:       opts.Cookie,
@@ -62,6 +63,36 @@ func (b *KernelBackend) AttachUprobe(symbol string, executable string, prog bpft
 	}
 
 	l, err := exe.Uprobe(symbol, kp.p, linkOpts)
+	if err != nil {
+		return nil, err
+	}
+	return &kernelLink{l: l}, nil
+}
+
+// AttachUretprobe attaches a program to a userspace return probe.
+func (b *KernelBackend) AttachUretprobe(symbol string, executable string, prog bpftime.Program, opts *bpftime.UprobeOptions) (bpftime.Link, error) {
+	kp, ok := prog.(*kernelProgram)
+	if !ok {
+		return nil, ebpf.ErrNotSupported
+	}
+
+	exe, err := link.OpenExecutable(executable)
+	if err != nil {
+		return nil, err
+	}
+
+	var linkOpts *link.UprobeOptions
+	if opts != nil {
+		linkOpts = &link.UprobeOptions{
+			Address:      opts.Address,
+			Offset:       opts.Offset,
+			PID:          opts.PID,
+			Cookie:       opts.Cookie,
+			RefCtrOffset: opts.RefCtrOffset,
+		}
+	}
+
+	l, err := exe.Uretprobe(symbol, kp.p, linkOpts)
 	if err != nil {
 		return nil, err
 	}
@@ -90,6 +121,28 @@ func (b *KernelBackend) AttachKprobe(symbol string, prog bpftime.Program, opts *
 	return &kernelLink{l: l}, nil
 }
 
+// AttachKretprobe attaches a program to a kernel return probe.
+func (b *KernelBackend) AttachKretprobe(symbol string, prog bpftime.Program, opts *bpftime.KprobeOptions) (bpftime.Link, error) {
+	kp, ok := prog.(*kernelProgram)
+	if !ok {
+		return nil, ebpf.ErrNotSupported
+	}
+
+	var linkOpts *link.KprobeOptions
+	if opts != nil {
+		linkOpts = &link.KprobeOptions{
+			Cookie: opts.Cookie,
+			Offset: opts.Offset,
+		}
+	}
+
+	l, err := link.Kretprobe(symbol, kp.p, linkOpts)
+	if err != nil {
+		return nil, err
+	}
+	return &kernelLink{l: l}, nil
+}
+
 // AttachTracepoint attaches a program to a kernel tracepoint.
 func (b *KernelBackend) AttachTracepoint(group string, name string, prog bpftime.Program) (bpftime.Link, error) {
 	kp, ok := prog.(*kernelProgram)
@@ -98,6 +151,49 @@ func (b *KernelBackend) AttachTracepoint(group string, name string, prog bpftime
 	}
 
 	l, err := link.Tracepoint(group, name, kp.p, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &kernelLink{l: l}, nil
+}
+
+// AttachTracing attaches a program using fentry/fexit tracing.
+func (b *KernelBackend) AttachTracing(prog bpftime.Program, opts *bpftime.TracingOptions) (bpftime.Link, error) {
+	kp, ok := prog.(*kernelProgram)
+	if !ok {
+		return nil, ebpf.ErrNotSupported
+	}
+
+	tracingOpts := link.TracingOptions{
+		Program: kp.p,
+	}
+	if opts != nil {
+		tracingOpts.Cookie = opts.Cookie
+	}
+
+	l, err := link.AttachTracing(tracingOpts)
+	if err != nil {
+		return nil, err
+	}
+	return &kernelLink{l: l}, nil
+}
+
+// AttachCgroup attaches a program to a cgroup.
+func (b *KernelBackend) AttachCgroup(prog bpftime.Program, opts *bpftime.CgroupOptions) (bpftime.Link, error) {
+	kp, ok := prog.(*kernelProgram)
+	if !ok {
+		return nil, ebpf.ErrNotSupported
+	}
+
+	if opts == nil {
+		return nil, ebpf.ErrNotSupported
+	}
+
+	l, err := link.AttachCgroup(link.CgroupOptions{
+		Path:    opts.Path,
+		Attach:  opts.Attach,
+		Program: kp.p,
+	})
 	if err != nil {
 		return nil, err
 	}

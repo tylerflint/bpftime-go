@@ -12,11 +12,20 @@ import (
 	bpftimego "github.com/tylerflint/bpftime-go"
 )
 
+// Options configures the bpftime backend.
+type Options struct {
+	// ShmMode specifies how shared memory should be handled.
+	ShmMode ShmMode
+	// UnsupportedMode controls how unsupported operations are handled.
+	UnsupportedMode bpftimego.UnsupportedMode
+}
+
 // BpftimeBackend implements the bpftime.Backend interface using the bpftime
 // userspace eBPF runtime.
 type BpftimeBackend struct {
-	initialized bool
-	mu          sync.Mutex
+	initialized     bool
+	unsupportedMode bpftimego.UnsupportedMode
+	mu              sync.Mutex
 
 	// Track all created resources for cleanup
 	maps     []*bpftimeMap
@@ -25,16 +34,24 @@ type BpftimeBackend struct {
 }
 
 // NewBpftimeBackend creates a new bpftime backend.
-// The mode parameter specifies how shared memory should be handled.
-func NewBpftimeBackend(mode ShmMode) (*BpftimeBackend, error) {
-	b := &BpftimeBackend{}
+func NewBpftimeBackend(opts Options) (*BpftimeBackend, error) {
+	b := &BpftimeBackend{unsupportedMode: opts.UnsupportedMode}
 
-	if err := Initialize(mode); err != nil {
+	if err := Initialize(opts.ShmMode); err != nil {
 		return nil, fmt.Errorf("failed to initialize bpftime: %w", err)
 	}
 	b.initialized = true
 
 	return b, nil
+}
+
+// handleUnsupported returns an appropriate result for an unsupported operation
+// based on the backend's configured UnsupportedMode.
+func (b *BpftimeBackend) handleUnsupported(operation string) (bpftimego.Link, error) {
+	if b.unsupportedMode == bpftimego.UnsupportedIgnore {
+		return bpftimego.NoopLink, nil
+	}
+	return nil, fmt.Errorf("%s: %w", operation, bpftimego.ErrNotSupported)
 }
 
 // LoadCollection loads a collection of BPF maps and programs from the given spec.
@@ -165,8 +182,11 @@ func (b *BpftimeBackend) AttachUprobe(symbol string, executable string, prog bpf
 		refCtrOff = opts.RefCtrOffset
 	}
 
-	// If no offset specified, resolve symbol
-	if offset == 0 && symbol != "" {
+	// If Address is set, use it as offset and skip symbol resolution
+	if opts != nil && opts.Address != 0 {
+		offset = opts.Address
+	} else if offset == 0 && symbol != "" {
+		// If no offset specified, resolve symbol
 		resolved, err := resolveSymbolOffset(executable, symbol)
 		if err != nil {
 			return nil, fmt.Errorf("failed to resolve symbol %s: %w", symbol, err)
@@ -206,8 +226,8 @@ func (b *BpftimeBackend) AttachUprobe(symbol string, executable string, prog bpf
 	return link, nil
 }
 
-// AttachKprobe attaches a program to a kernel probe.
-func (b *BpftimeBackend) AttachKprobe(symbol string, prog bpftimego.Program, opts *bpftimego.KprobeOptions) (bpftimego.Link, error) {
+// AttachUretprobe attaches a program to a userspace return probe.
+func (b *BpftimeBackend) AttachUretprobe(symbol string, executable string, prog bpftimego.Program, opts *bpftimego.UprobeOptions) (bpftimego.Link, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -216,15 +236,33 @@ func (b *BpftimeBackend) AttachKprobe(symbol string, prog bpftimego.Program, opt
 		return nil, errors.New("program is not a bpftime program")
 	}
 
-	var addr uint64
+	// Determine offset
+	var offset uint64
+	var pid int
+	var refCtrOff uint64
+
 	if opts != nil {
-		addr = opts.Offset
+		offset = opts.Offset
+		pid = opts.PID
+		refCtrOff = opts.RefCtrOffset
 	}
 
-	// Create kprobe perf event
-	perfFD, err := cgoKprobeCreate(symbol, addr, false, 0)
+	// If Address is set, use it as offset and skip symbol resolution
+	if opts != nil && opts.Address != 0 {
+		offset = opts.Address
+	} else if offset == 0 && symbol != "" {
+		// If no offset specified, resolve symbol
+		resolved, err := resolveSymbolOffset(executable, symbol)
+		if err != nil {
+			return nil, fmt.Errorf("failed to resolve symbol %s: %w", symbol, err)
+		}
+		offset = resolved
+	}
+
+	// Create uretprobe perf event (retprobe=true)
+	perfFD, err := cgoUprobeCreate(pid, executable, offset, true, refCtrOff)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create kprobe: %w", err)
+		return nil, fmt.Errorf("failed to create uretprobe: %w", err)
 	}
 
 	// Attach perf event to BPF program
@@ -235,13 +273,13 @@ func (b *BpftimeBackend) AttachKprobe(symbol string, prog bpftimego.Program, opt
 	}
 	if err != nil {
 		cgoClose(perfFD)
-		return nil, fmt.Errorf("failed to attach kprobe to program: %w", err)
+		return nil, fmt.Errorf("failed to attach uretprobe to program: %w", err)
 	}
 
 	// Enable the perf event
 	if err := cgoPerfEnable(perfFD); err != nil {
 		cgoClose(perfFD)
-		return nil, fmt.Errorf("failed to enable kprobe: %w", err)
+		return nil, fmt.Errorf("failed to enable uretprobe: %w", err)
 	}
 
 	link := &bpftimeLink{
@@ -253,17 +291,40 @@ func (b *BpftimeBackend) AttachKprobe(symbol string, prog bpftimego.Program, opt
 	return link, nil
 }
 
+// AttachKprobe attaches a program to a kernel probe.
+// Kprobes are not supported in userspace mode; this delegates to handleUnsupported.
+func (b *BpftimeBackend) AttachKprobe(symbol string, prog bpftimego.Program, opts *bpftimego.KprobeOptions) (bpftimego.Link, error) {
+	return b.handleUnsupported("AttachKprobe")
+}
+
+// AttachKretprobe attaches a program to a kernel return probe.
+// Kretprobes are not supported in userspace mode; this delegates to handleUnsupported.
+func (b *BpftimeBackend) AttachKretprobe(symbol string, prog bpftimego.Program, opts *bpftimego.KprobeOptions) (bpftimego.Link, error) {
+	return b.handleUnsupported("AttachKretprobe")
+}
+
+// AttachTracing attaches a program using fentry/fexit tracing.
+// Tracing is not supported in userspace mode; this delegates to handleUnsupported.
+func (b *BpftimeBackend) AttachTracing(prog bpftimego.Program, opts *bpftimego.TracingOptions) (bpftimego.Link, error) {
+	return b.handleUnsupported("AttachTracing")
+}
+
+// AttachCgroup attaches a program to a cgroup.
+// Cgroup attachment is not supported in userspace mode; this delegates to handleUnsupported.
+func (b *BpftimeBackend) AttachCgroup(prog bpftimego.Program, opts *bpftimego.CgroupOptions) (bpftimego.Link, error) {
+	return b.handleUnsupported("AttachCgroup")
+}
+
 // AttachTracepoint attaches a program to a kernel tracepoint.
 // In userspace mode, only syscall tracepoints (syscalls/sys_enter_* and syscalls/sys_exit_*)
-// are supported. Non-syscall tracepoints require kernel eBPF and will return an error.
+// are supported. Non-syscall tracepoints are handled via handleUnsupported.
 func (b *BpftimeBackend) AttachTracepoint(group string, name string, prog bpftimego.Program) (bpftimego.Link, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
 	// Only syscall tracepoints are supported in userspace mode
 	if group != "syscalls" {
-		return nil, fmt.Errorf("tracepoint %s/%s requires kernel eBPF; "+
-			"bpftime only supports syscalls/* tracepoints in userspace mode", group, name)
+		return b.handleUnsupported(fmt.Sprintf("AttachTracepoint(%s/%s)", group, name))
 	}
 
 	// Validate syscall tracepoint name format

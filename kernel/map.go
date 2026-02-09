@@ -18,6 +18,11 @@ func (km *kernelMap) Lookup(key, valueOut interface{}) error {
 	return mapError(err)
 }
 
+// Put is a convenience method that calls Update with BPF_ANY flags.
+func (km *kernelMap) Put(key, value interface{}) error {
+	return km.Update(key, value, bpftime.BPF_ANY)
+}
+
 // Update sets or updates a key-value pair in the map.
 func (km *kernelMap) Update(key, value interface{}, flags bpftime.MapUpdateFlags) error {
 	err := km.m.Update(key, value, toEbpfFlags(flags))

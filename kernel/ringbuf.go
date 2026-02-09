@@ -1,6 +1,7 @@
 package kernel
 
 import (
+	"errors"
 	"time"
 
 	"github.com/cilium/ebpf/ringbuf"
@@ -16,6 +17,9 @@ type kernelRingBufReader struct {
 func (kr *kernelRingBufReader) Read() (bpftime.Record, error) {
 	rec, err := kr.r.Read()
 	if err != nil {
+		if errors.Is(err, ringbuf.ErrClosed) {
+			return bpftime.Record{}, bpftime.ErrClosed
+		}
 		return bpftime.Record{}, err
 	}
 	return bpftime.Record{
@@ -31,6 +35,9 @@ func (kr *kernelRingBufReader) ReadInto(rec *bpftime.Record) error {
 	rbRec.RawSample = rec.RawSample
 	err := kr.r.ReadInto(&rbRec)
 	if err != nil {
+		if errors.Is(err, ringbuf.ErrClosed) {
+			return bpftime.ErrClosed
+		}
 		return err
 	}
 	rec.RawSample = rbRec.RawSample

@@ -1,0 +1,8 @@
+# Binary
+unsupported-modes
+
+# Generated BPF files
+Probe_bpfel*.go
+Probe_bpfel*.o
+Probe_bpfeb*.go
+Probe_bpfeb*.o

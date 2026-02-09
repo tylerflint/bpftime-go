@@ -79,7 +79,9 @@ func main() {
 
 	if useBpftime {
 		fmt.Println("Using bpftime backend (userspace)")
-		backend, err = bpftimebe.NewBpftimeBackend(bpftimebe.ShmRemoveAndCreate)
+		backend, err = bpftimebe.NewBpftimeBackend(bpftimebe.Options{
+			ShmMode: bpftimebe.ShmRemoveAndCreate,
+		})
 		if err != nil {
 			fmt.Printf("Failed to create bpftime backend: %v\n", err)
 			os.Exit(1)

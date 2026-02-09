@@ -18,6 +18,9 @@ type Map interface {
 	// The flags parameter controls update behavior (BPF_ANY, BPF_NOEXIST, BPF_EXIST).
 	Update(key, value interface{}, flags MapUpdateFlags) error
 
+	// Put is a convenience method that calls Update with BPF_ANY flags.
+	Put(key, value interface{}) error
+
 	// Delete removes a key from the map.
 	// Returns ErrNotFound if the key doesn't exist.
 	Delete(key interface{}) error
@@ -83,6 +86,18 @@ type RingBufReader interface {
 	BufferSize() int
 }
 
+// noopLink is a Link implementation that does nothing.
+// It is returned by backends when an unsupported operation is silently ignored.
+type noopLink struct{}
+
+func (noopLink) Close() error            { return nil }
+func (noopLink) FD() int                 { return -1 }
+func (noopLink) Info() (*LinkInfo, error) { return &LinkInfo{}, nil }
+
+// NoopLink is a Link that does nothing. It is returned when an unsupported
+// operation is silently ignored (UnsupportedIgnore mode).
+var NoopLink Link = noopLink{}
+
 // Collection holds a set of related BPF maps and programs.
 type Collection struct {
 	// Maps contains all maps in the collection, keyed by name.
@@ -122,14 +137,29 @@ type Backend interface {
 	// executable is the path to the binary or library.
 	AttachUprobe(symbol string, executable string, prog Program, opts *UprobeOptions) (Link, error)
 
+	// AttachUretprobe attaches a program to a userspace return probe.
+	// symbol is the function name to attach to.
+	// executable is the path to the binary or library.
+	AttachUretprobe(symbol string, executable string, prog Program, opts *UprobeOptions) (Link, error)
+
 	// AttachKprobe attaches a program to a kernel probe.
 	// symbol is the kernel function name to attach to.
 	AttachKprobe(symbol string, prog Program, opts *KprobeOptions) (Link, error)
+
+	// AttachKretprobe attaches a program to a kernel return probe.
+	// symbol is the kernel function name to attach to.
+	AttachKretprobe(symbol string, prog Program, opts *KprobeOptions) (Link, error)
 
 	// AttachTracepoint attaches a program to a kernel tracepoint.
 	// group is the tracepoint group (e.g., "syscalls").
 	// name is the tracepoint name (e.g., "sys_enter_openat").
 	AttachTracepoint(group string, name string, prog Program) (Link, error)
+
+	// AttachTracing attaches a program using fentry/fexit tracing.
+	AttachTracing(prog Program, opts *TracingOptions) (Link, error)
+
+	// AttachCgroup attaches a program to a cgroup.
+	AttachCgroup(prog Program, opts *CgroupOptions) (Link, error)
 
 	// NewRingBufReader creates a reader for a ring buffer map.
 	NewRingBufReader(rb Map) (RingBufReader, error)

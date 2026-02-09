@@ -19,8 +19,7 @@ import (
 
 // Ring buffer reader errors
 var (
-	ErrRingBufClosed = errors.New("ring buffer reader closed")
-	ErrDeadline      = errors.New("deadline exceeded")
+	ErrDeadline = errors.New("deadline exceeded")
 )
 
 // bpftimeRingBufReader implements the bpftime.RingBufReader interface.
@@ -161,7 +160,7 @@ func (r *bpftimeRingBufReader) pollLoop() {
 // Read returns the next record, blocking until data is available.
 func (r *bpftimeRingBufReader) Read() (bpftimego.Record, error) {
 	if atomic.LoadInt32(&r.closed) != 0 {
-		return bpftimego.Record{}, ErrRingBufClosed
+		return bpftimego.Record{}, bpftimego.ErrClosed
 	}
 
 	r.deadlineMu.Lock()
@@ -181,13 +180,13 @@ func (r *bpftimeRingBufReader) Read() (bpftimego.Record, error) {
 		select {
 		case rec, ok := <-r.records:
 			if !ok {
-				return bpftimego.Record{}, ErrRingBufClosed
+				return bpftimego.Record{}, bpftimego.ErrClosed
 			}
 			return rec, nil
 		case <-timer.C:
 			return bpftimego.Record{}, ErrDeadline
 		case <-r.done:
-			return bpftimego.Record{}, ErrRingBufClosed
+			return bpftimego.Record{}, bpftimego.ErrClosed
 		}
 	}
 
@@ -195,18 +194,18 @@ func (r *bpftimeRingBufReader) Read() (bpftimego.Record, error) {
 	select {
 	case rec, ok := <-r.records:
 		if !ok {
-			return bpftimego.Record{}, ErrRingBufClosed
+			return bpftimego.Record{}, bpftimego.ErrClosed
 		}
 		return rec, nil
 	case <-r.done:
-		return bpftimego.Record{}, ErrRingBufClosed
+		return bpftimego.Record{}, bpftimego.ErrClosed
 	}
 }
 
 // ReadInto reads into an existing Record, reusing buffers.
 func (r *bpftimeRingBufReader) ReadInto(rec *bpftimego.Record) error {
 	if atomic.LoadInt32(&r.closed) != 0 {
-		return ErrRingBufClosed
+		return bpftimego.ErrClosed
 	}
 
 	newRec, err := r.Read()
